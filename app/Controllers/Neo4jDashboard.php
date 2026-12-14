@@ -6,8 +6,11 @@ use App\Libraries\Neo4jConnection;
 
 class Neo4jDashboard extends BaseController
 {
+    private string $lastCypher = '';
+    
     private function queryRows($cypher)
     {
+        $this->lastCypher = $cypher;
         $client = Neo4jConnection::connect();
         $result = $client->run($cypher);
 
@@ -55,12 +58,21 @@ class Neo4jDashboard extends BaseController
         return $value;
     }
 
-    private function apiResponse($callback)
+    private function apiResponse($callback, $includeQuery = false)
     {
         try {
+            $data = $callback();
+
+            $responseData = $includeQuery
+                ? [
+                    'query' => $this->lastCypher ?? '',
+                    'rows' => $data
+                ]
+                : $data;
+
             return $this->response->setJSON([
                 'success' => true,
-                'data' => $callback()
+                'data' => $responseData
             ]);
 
         } catch (\Throwable $e) {
@@ -137,7 +149,7 @@ class Neo4jDashboard extends BaseController
                 'labels' => $labels,
                 'relationships' => $types
             ];
-        });
+    });
     }
 
     public function products()
@@ -184,13 +196,13 @@ class Neo4jDashboard extends BaseController
 
             return $this->queryRows(
                 'MATCH (p:Produk)-[r:JUGA_DIBELI]-(q:Produk)
-                 WHERE elementId(p) <> elementId(q)
-                 WITH p, q, count(r) AS strength
-                 RETURN properties(p) AS product,
+                WHERE elementId(p) <> elementId(q)
+                WITH p, q, count(r) AS strength
+                RETURN properties(p) AS product,
                         properties(q) AS recommended,
                         strength
-                 ORDER BY strength DESC
-                 LIMIT 50'
+                ORDER BY strength DESC
+                LIMIT 50'
             );
         });
     }
@@ -201,16 +213,17 @@ class Neo4jDashboard extends BaseController
 
             return $this->queryRows(
                 'MATCH (a)-[r]-(b)
-                 WHERE elementId(a) <> elementId(b)
-                 RETURN elementId(a) AS source,
+                WHERE elementId(a) <> elementId(b)
+                RETURN elementId(a) AS source,
                         labels(a) AS source_labels,
                         properties(a) AS source_properties,
                         type(r) AS relationship,
                         elementId(b) AS target,
                         labels(b) AS target_labels,
                         properties(b) AS target_properties
-                 LIMIT 60'
+                LIMIT 60'
             );
+
         });
     }
 
@@ -261,7 +274,7 @@ public function centrality()
                         ringkasanKeluhan[0..5] AS ContohRingkasanKeluhan
                  ORDER BY (rataRatingUmum - rataRatingTerverifikasi) DESC"
             );
-        });
+        }, true);
     }
 
     public function queryDelta2()
@@ -289,7 +302,7 @@ public function centrality()
                  RETURN k.nama AS SubKategori,
                         daftarProduk[0..2] AS RekomendasiUnggulan"
             );
-        });
+        }, true);
     }
 
     public function queryRifat1()
@@ -311,7 +324,7 @@ public function centrality()
                         collect(DISTINCT properties(v2)) AS VarianProdukTerkait
                  LIMIT 100"
             );
-        });
+        }, true);
     }
 
     public function queryRifat2()
@@ -333,7 +346,7 @@ public function centrality()
                  ORDER BY TotalUlasan DESC
                  LIMIT 100"
             );
-        });
+        }, true);
     }
 
     public function queryMayandra1()
@@ -364,7 +377,7 @@ public function centrality()
                  ORDER BY PersentaseLoyalitas DESC
                  LIMIT 100"
             );
-        });
+        }, true);
     }
 
     public function queryMayandra2()
@@ -394,7 +407,7 @@ public function centrality()
                  ORDER BY SubCategory ASC, CustomerType ASC, TotalPurchases DESC
                  LIMIT 100"
             );
-        });
+        }, true);
     }
 
     public function queryHidayah1()
@@ -412,7 +425,7 @@ public function centrality()
                             AS JumlahPembelianTerverifikasi
                  ORDER BY Kategori ASC, JumlahPembelianTercatat DESC"
             );
-        });
+        }, true);
     }
 
     public function queryHidayah2()
@@ -433,7 +446,7 @@ public function centrality()
                         k2.nama AS KategoriProdukTerkait
                  LIMIT 100"
             );
-        });
+        }, true);
     }
 
 

@@ -335,6 +335,11 @@ async function fetchData(endpoint) {
 
     const result = await response.json();
 
+    console.log("ENDPOINT:", endpoint);
+    console.log("FULL RESPONSE:", result);
+    console.log("DATA TYPE:", typeof result.data);
+    console.log("IS ARRAY:", Array.isArray(result.data));
+
     if (!response.ok || !result.success) {
         throw new Error(result.message || "Failed to retrieve data");
     }
@@ -359,8 +364,15 @@ function escapeHtml(value) {
     })[char]);
 }
 
+
 function createTable(rows, columns) {
-    if (!rows || rows.length === 0) {
+
+    if (!Array.isArray(rows)) {
+        console.error("createTable expected an array:", rows);
+        return '<p class="text-danger">Invalid table data format.</p>';
+    }
+
+    if (rows.length === 0) {
         return '<p class="text-secondary">No data available.</p>';
     }
 
@@ -368,7 +380,11 @@ function createTable(rows, columns) {
         <div class="table-responsive">
         <table class="table table-sm table-hover align-middle">
             <thead>
-                <tr>${columns.map(c => `<th>${escapeHtml(c.label)}</th>`).join("")}</tr>
+                <tr>
+                    ${columns.map(c => `
+                        <th>${escapeHtml(c.label)}</th>
+                    `).join("")}
+                </tr>
             </thead>
             <tbody>
                 ${rows.map(row => `
@@ -657,18 +673,29 @@ function formatCell(value) {
     return String(value);
 }
 
+
 function createDynamicTable(rows) {
 
-    if (!rows || rows.length === 0) {
+    if (!Array.isArray(rows)) {
+        console.error("createDynamicTable expected an array:", rows);
+
         return `
-            <div class="alert alert-warning mb-0">
-                No records found in Neo4j database.
+            <div class="alert alert-danger">
+                Invalid query result. Expected an array of records.
+            </div>
+        `;
+    }
+
+    if (rows.length === 0) {
+        return `
+            <div class="alert alert-warning">
+                No records found.
             </div>
         `;
     }
 
     const columns = [...new Set(
-        rows.flatMap(row => Object.keys(row))
+        rows.flatMap(row => Object.keys(row || {}))
     )];
 
     return `
@@ -686,8 +713,7 @@ function createDynamicTable(rows) {
                     ${rows.map(row => `
                         <tr>
                             ${columns.map(column => `
-                                <td style="min-width:120px; max-width:350px;
-                                           white-space:normal; word-break:break-word;">
+                                <td>
                                     ${escapeHtml(formatCell(row[column]))}
                                 </td>
                             `).join("")}
@@ -700,24 +726,23 @@ function createDynamicTable(rows) {
 }
 
 async function loadMemberQuery(item) {
-
     try {
-
         const data = await fetchData(item.endpoint);
 
-        const rows = Array.isArray(data)
-            ? data
-            : data.rows || [];
+        console.log("Member query response:", data);
 
         return {
             success: true,
-            rows: rows
+            query: data.query || "",
+            rows: Array.isArray(data.rows) ? data.rows : []
         };
 
     } catch (error) {
+        console.error("Member query error:", error);
 
         return {
             success: false,
+            query: "",
             error: error.message,
             rows: []
         };
@@ -792,41 +817,12 @@ async function loadMemberAnalysis() {
                             </p>
 
                             <details class="mb-3">
-
                                 <summary class="text-success fw-bold"
-                                         style="cursor:pointer">
-                                    View Cypher Implementation
+                                        style="cursor:pointer">
+                                    View Executed Cypher Query
                                 </summary>
 
-                                <div class="mt-2 p-3 rounded"
-                                     style="background:#f5f7f5">
-
-                                    <p class="small mb-0">
-                                        Executed by:
-                                        <strong>
-                                            Neo4jDashboard::${[
-                                                'queryDelta1',
-                                                'queryDelta2',
-                                                'queryRifat1',
-                                                'queryRifat2',
-                                                'queryMayandra1',
-                                                'queryMayandra2',
-                                                'queryHidayah1',
-                                                'queryHidayah2'
-                                            ][memberQueries.indexOf(memberQueries.find(
-                                                q => q.endpoint === item.endpoint
-                                            ))]}
-                                        </strong>
-                                    </p>
-
-                                    <p class="small text-secondary mt-2 mb-0">
-                                        The complete Cypher statement is
-                                        implemented in the corresponding
-                                        controller method.
-                                    </p>
-
-                                </div>
-
+                                <pre class="mt-3">${escapeHtml(item.query || "Query unavailable")}</pre>
                             </details>
 
                             <hr>
